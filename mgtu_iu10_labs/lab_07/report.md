@@ -113,366 +113,139 @@
 ## 5. Листинг программного кода с комментариями
 
 ```python
-# ============================================================
-# ЗАДАНИЕ 1: граф реализован в виде класса,
-# каждая операция - метод класса
-# ============================================================
-
 class Graph:
-    def __init__(self, directed=False):
-        # directed=True - ориентированный граф
-        # self.adj_list - список смежности: {вершина: [(сосед, вес), ...]}
-        self.directed = directed
-        self.adj_list = {}
+    def __init__(self, n):
+        self.edges = {v: {} for v in range(1, n + 1)}
 
-    def add_vertex(self, v):
-        """Добавляет вершину, если её ещё нет."""
-        if v not in self.adj_list:
-            self.adj_list[v] = []
+    def add_edge(self, a, b, weight):
+        self.edges[a][b] = weight
 
-    def add_edge(self, u, v, weight=1):
-        """Добавляет ребро u-v с весом."""
-        self.add_vertex(u)
-        self.add_vertex(v)
-        self.adj_list[u].append((v, weight))
-        # в неориентированном графе ребро работает в обе стороны
-        if not self.directed:
-            self.adj_list[v].append((u, weight))
-
-    def remove_edge(self, u, v):
-        """Удаляет ребро u-v."""
-        if u in self.adj_list:
-            self.adj_list[u] = [(nb, w) for nb, w in self.adj_list[u] if nb != v]
-        if not self.directed and v in self.adj_list:
-            self.adj_list[v] = [(nb, w) for nb, w in self.adj_list[v] if nb != u]
-
-    def get_vertices(self):
-        """Список всех вершин."""
-        return list(self.adj_list.keys())
-
-    def get_edges(self):
-        """Список всех рёбер в виде (u, v, вес)."""
-        edges = []
-        for u in self.adj_list:
-            for v, w in self.adj_list[u]:
-                # в неориентированном графе не дублируем ребра
-                if self.directed or (v, u, w) not in edges:
-                    edges.append((u, v, w))
-        return edges
-
-    def print_graph(self):
-        """Вывод графа в консоль."""
-        print(f"Вершины: {self.get_vertices()}")
-        print("Рёбра:")
-        for u, v, w in self.get_edges():
-            print(f"  {u} --({w})--> {v}")
-
-    def dfs(self, start):
-        """Обход в глубину: идём вперёд пока можно, иначе откат.
-        Используем стек, поэтому порядок - LIFO."""
+    def deykstra(self, start, end):
+        distance = dict.fromkeys(self.edges, 99999999999)
+        distance[start] = 0
+        parent = {}
         visited = set()
-        order = []
-        stack = [start]
 
-        while stack:
-            v = stack.pop()          # снимаем верхушку стека
-            if v not in visited:
-                visited.add(v)
-                order.append(v)
-                for neighbor, _ in reversed(self.adj_list.get(v, [])):
-                    if neighbor not in visited:
-                        stack.append(neighbor)
-
-        return order
-
-    def bfs(self, start):
-        """Обход в ширину: как DFS, но стек заменён на очередь.
-        Берём элементы из начала списка - FIFO."""
-        visited = set()
-        order = []
-        queue = [start]
-        visited.add(start)
-
-        while queue:
-            v = queue.pop(0)         # достаём из начала - это очередь
-            order.append(v)
-            for neighbor, _ in self.adj_list.get(v, []):
-                if neighbor not in visited:
-                    visited.add(neighbor)
-                    queue.append(neighbor)
-
-        return order
-
-    def dijkstra(self, start, end):
-        """Алгоритм Дейкстры. Возвращает (длина, путь) или (None, None)."""
-        # метки: стартовой ставим 0, остальным - бесконечность
-        distances = {v: float('inf') for v in self.adj_list}
-        distances[start] = 0
-        # prev[v] - через какую вершину пришли в v (для восстановления пути)
-        previous = {v: None for v in self.adj_list}
-        # множество ещё не посещённых вершин
-        unvisited = set(self.adj_list.keys())
-
-        while unvisited:
-            # ищем непосещённую вершину с минимальной меткой (линейный перебор)
+        while True:
+            best = 99999999999999999
             current = None
-            min_dist = float('inf')
-            for v in unvisited:
-                if distances[v] < min_dist:
-                    min_dist = distances[v]
-                    current = v
+            for i in self.edges:
+                if i not in visited and distance[i] < best:
+                    best = distance[i]
+                    current = i
 
-            if current is None:      # дальше недостижимые вершины
+            if current is None:
+                return [], 999999999999999999
+            if current == end:
                 break
-            if current == end:       # дошли до цели - можно остановиться
-                break
 
-            unvisited.remove(current)
+            visited.add(current)
+            for neighbor, weight in self.edges[current].items():
+                new_distance = best + weight
+                if new_distance < distance[neighbor]:
+                    distance[neighbor] = new_distance
+                    parent[neighbor] = current
 
-            # релаксация рёбер текущей вершины
-            for neighbor, weight in self.adj_list[current]:
-                new_dist = distances[current] + weight
-                if new_dist < distances[neighbor]:
-                    distances[neighbor] = new_dist
-                    previous[neighbor] = current
-
-        if distances[end] == float('inf'):
-            return None, None        # путь не существует
-
-        # восстановление пути: идём от конца к началу по prev
-        path = []
-        v = end
-        while v is not None:
-            path.append(v)
-            v = previous[v]
+        path = [end]
+        while path[-1] != start:
+            path.append(parent[path[-1]])
         path.reverse()
-
-        return distances[end], path
-
-
-# ============================================================
-# ЗАДАНИЕ 2: приложение - инициализация графа + диалоговый цикл
-# ============================================================
-
-def get_int_input(prompt):
-    """Безопасный ввод числа: пустая строка или буквы не ломают программу."""
-    while True:
-        value = input(prompt).strip()
-        if value == '':
-            print("Ошибка: введено пустое значение.")
-            continue
-        try:
-            return int(value)
-        except ValueError:
-            print(f"Ошибка: '{value}' - не число.")
+        return path, distance[end]
 
 
-def build_graph_004():
-    """Граф 004.png - ориентированный, вершины 1-7 (задание 4)."""
-    g = Graph(directed=True)
-    g.add_edge(1, 2, 9)
-    g.add_edge(1, 3, 2)
-    g.add_edge(2, 4, 4)
-    g.add_edge(2, 5, 12)
-    g.add_edge(3, 2, 6)
-    g.add_edge(3, 5, 28)
-    g.add_edge(3, 6, 10)
-    g.add_edge(4, 5, 16)
-    g.add_edge(4, 7, 19)
-    g.add_edge(5, 7, 3)
-    g.add_edge(6, 5, 15)
-    g.add_edge(6, 7, 25)
-    return g
-
-
-def build_graph_014():
-    """Граф 014.png - неориентированный, вершины 1-8 (задание 5)."""
-    g = Graph(directed=False)
-    g.add_edge(1, 5, 3)
-    g.add_edge(1, 6, 4)
-    g.add_edge(2, 5, 1)
-    g.add_edge(2, 3, 3)
-    g.add_edge(2, 7, 15)
-    g.add_edge(3, 6, 10)
-    g.add_edge(3, 7, 6)
-    g.add_edge(3, 8, 1)
-    g.add_edge(4, 7, 1)
-    g.add_edge(4, 8, 2)
-    g.add_edge(5, 6, 9)
-    g.add_edge(6, 7, 7)
-    return g
-
-
-def task_1_demo():
-    """Задание 1: демонстрация всех операций класса Graph."""
-    print("\n" + "=" * 60)
-    print("ЗАДАНИЕ 1: демонстрация класса Graph")
-    print("=" * 60)
-
-    g = Graph(directed=False)
-    g.add_edge(1, 2, 5)
-    g.add_edge(1, 3, 10)
-    g.add_edge(2, 3, 3)
-    g.add_edge(2, 4, 7)
-    g.add_edge(3, 4, 2)
-
-    print("\n1. Создан неориентированный граф:")
-    g.print_graph()
-    print(f"\n2. DFS от вершины 1: {g.dfs(1)}")
-    print(f"3. BFS от вершины 1: {g.bfs(1)}")
-
-    dist, path = g.dijkstra(1, 4)
-    print(f"4. Дейкстра 1 -> 4: путь {path}, длина {dist}")
-
-    g.remove_edge(2, 3)
-    print("\n5. После удаления ребра 2-3:")
-    g.print_graph()
-
-
-def task_2_app():
-    """Задание 2: приложение с инициализацией и диалоговым циклом."""
-    print("\n" + "=" * 60)
-    print("ЗАДАНИЕ 2: приложение с диалоговым циклом")
-    print("=" * 60)
-
-    # а) инициализация графов
-    g_004 = build_graph_004()
-    g_014 = build_graph_014()
-    print(f"\nа) Инициализация графов:")
-    print(f"   Граф 004 (ориентированный): {len(g_004.get_vertices())} вершин")
-    print(f"   Граф 014 (неориентированный): {len(g_014.get_vertices())} вершин")
-
-    # б) диалоговый цикл
-    current_graph = g_014
-    current_name = "014 (неориентированный)"
-
-    while True:
-        print("\n--- МЕНЮ ---")
-        print("1. Выбрать граф для работы")
-        print("2. Показать текущий граф")
-        print("3. Обход в глубину (DFS)")
-        print("4. Обход в ширину (BFS)")
-        print("5. Кратчайший путь (Дейкстра)")
-        print("6. Добавить ребро")
-        print("7. Удалить ребро")
-        print("0. Выход")
-
-        choice = get_int_input("Выбор: ")
-
-        if choice == 1:
-            print("1 - граф 004 (ориентированный, 1-7)")
-            print("2 - граф 014 (неориентированный, 1-8)")
-            g_choice = get_int_input("Выберите граф: ")
-            if g_choice == 1:
-                current_graph = g_004
-                current_name = "004 (ориентированный)"
-            elif g_choice == 2:
-                current_graph = g_014
-                current_name = "014 (неориентированный)"
-            print(f"Выбран граф: {current_name}")
-
-        elif choice == 2:
-            print(f"\nТекущий граф: {current_name}")
-            current_graph.print_graph()
-
-        elif choice == 3:
-            start = get_int_input("Начальная вершина: ")
-            print(f"DFS от {start}: {current_graph.dfs(start)}")
-
-        elif choice == 4:
-            start = get_int_input("Начальная вершина: ")
-            print(f"BFS от {start}: {current_graph.bfs(start)}")
-
-        elif choice == 5:
-            start = get_int_input("Начальная вершина: ")
-            end = get_int_input("Конечная вершина: ")
-            dist, path = current_graph.dijkstra(start, end)
-            if path:
-                print(f"Путь: {path}, длина: {dist}")
-            else:
-                print("Пути нет.")
-
-        elif choice == 6:
-            u = get_int_input("Вершина u: ")
-            v = get_int_input("Вершина v: ")
-            w = get_int_input("Вес: ")
-            current_graph.add_edge(u, v, w)
-            print(f"Ребро {u}-{v} с весом {w} добавлено.")
-
-        elif choice == 7:
-            u = get_int_input("Вершина u: ")
-            v = get_int_input("Вершина v: ")
-            current_graph.remove_edge(u, v)
-            print(f"Ребро {u}-{v} удалено.")
-
-        elif choice == 0:
-            print("Выход из диалогового режима.")
-            break
-
-        else:
-            print("Неверный пункт меню.")
-
-
-# ============================================================
-# ЗАДАНИЕ 4: кратчайший путь 1 -> 7 на ориентированном графе 004
-# ============================================================
-
-def task_4():
-    print("\n" + "=" * 60)
-    print("ЗАДАНИЕ 4: путь 1 -> 7 на графе 004 (ориентированный)")
-    print("=" * 60)
-
-    g = build_graph_004()
-    g.print_graph()
-    dist, path = g.dijkstra(1, 7)
-    print(f"\nКратчайший путь: {path}")
-    print(f"Длина пути: {dist}")
-
-
-# ============================================================
-# ЗАДАНИЕ 5: Дейкстра, путь 3 -> 8 на графе 014
-# ============================================================
-
-def task_5():
-    print("\n" + "=" * 60)
-    print("ЗАДАНИЕ 5: Дейкстра, путь 3 -> 8 на графе 014")
-    print("=" * 60)
-
-    g = build_graph_014()
-    g.print_graph()
-    dist, path = g.dijkstra(3, 8)
-    print(f"\nКратчайший путь: {path}")
-    print(f"Длина пути: {dist}")
-
-
-# ============================================================
-# ЗАДАНИЕ 6: алгоритм Дейкстры - от вершины 3 до всех остальных
-# ============================================================
-
-def task_6():
-    print("\n" + "=" * 60)
-    print("ЗАДАНИЕ 6: Дейкстра от вершины 3 до всех вершин графа 014")
-    print("=" * 60)
-
-    g = build_graph_014()
-    for end in [1, 2, 4, 5, 6, 7, 8]:
-        dist, path = g.dijkstra(3, end)
-        if path:
-            print(f"  3 -> {end}: путь {path}, длина {dist}")
-        else:
-            print(f"  3 -> {end}: пути нет")
+def print_graph(g):
+    """Выводит все рёбра графа."""
+    for v in g.edges:
+        for nb, w in g.edges[v].items():
+            print(f"  {v} -> {nb} (вес {w})")
 
 
 def main():
-    print("=" * 60)
-    print("Лабораторная работа №7. Алгоритмы на графах. Вариант 4")
-    print("=" * 60)
+    # Создаём графы
+    g4 = Graph(7)
+    for u, v, w in [(1,2,9),(1,3,2),(2,4,4),(2,5,12),(3,2,6),
+                    (3,5,28),(3,6,10),(4,5,16),(4,7,19),
+                    (5,7,3),(6,5,15),(6,7,25)]:
+        g4.add_edge(u, v, w)
 
-    task_1_demo()
-    task_2_app()
-    task_4()
-    task_5()
-    task_6()
+    g5 = Graph(8)
+    def add_undirected(g, a, b, w):
+        g.add_edge(a, b, w)
+        g.add_edge(b, a, w)
+    for u, v, w in [(1,5,3),(1,6,4),(2,5,1),(2,3,3),(2,7,15),
+                    (3,6,10),(3,7,6),(3,8,1),(4,7,1),
+                    (4,8,2),(5,6,9),(6,7,7)]:
+        add_undirected(g5, u, v, w)
+
+    # Задание 4 и 5 — сразу выводим ответы
+    print("=== Задание 4: граф 004, путь 1 -> 7 ===")
+    path, length = g4.deykstra(1, 7)
+    print("Путь:", *path, sep=" ")
+    print("Длина:", length)
+
+    print("\n=== Задание 5: граф 014, путь 3 -> 8 ===")
+    path, length = g5.deykstra(3, 8)
+    print("Путь:", *path, sep=" ")
+    print("Длина:", length)
+
+    # Задание 2: диалоговое меню
+    print("\n=== Задание 2: Диалоговый режим ===")
+    current = g5
+    name = "014"
+
+    while True:
+        print(f"\n--- Меню (граф {name}) ---")
+        print("1. Показать граф")
+        print("2. Найти путь (Дейкстра)")
+        print("3. Сменить граф (004/014)")
+        print("4. Добавить ребро")
+        print("0. Выход")
+
+        choice = input("Выбор: ").strip()
+
+        if choice == "1":
+            print_graph(current)
+
+        elif choice == "2":
+            try:
+                s = int(input("От: "))
+                e = int(input("До: "))
+                path, length = current.deykstra(s, e)
+                if path:
+                    print("Путь:", *path, sep=" ")
+                    print("Длина:", length)
+                else:
+                    print("Пути нет")
+            except ValueError:
+                print("Введите числа!")
+
+        elif choice == "3":
+            if name == "014":
+                current = g4
+                name = "004"
+            else:
+                current = g5
+                name = "014"
+            print(f"Выбран граф {name}")
+
+        elif choice == "4":
+            try:
+                u = int(input("u: "))
+                v = int(input("v: "))
+                w = int(input("вес: "))
+                current.add_edge(u, v, w)
+                if name == "014":  # неориентированный — добавляем обратно
+                    current.add_edge(v, u, w)
+                print("Ребро добавлено")
+            except ValueError:
+                print("Введите числа!")
+
+        elif choice == "0":
+            print("Выход")
+            break
+
+        else:
+            print("Неверный пункт")
 
 
 if __name__ == "__main__":
